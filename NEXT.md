@@ -34,10 +34,3 @@ Concrete, ordered by impact-per-engineering-hour. Each item names the file(s) th
 
 **What ships.** SQLAlchemy + SQLite (dev) / Postgres (prod) with a `users` table (`id`, `email`, `hashed_password`, `role`, `daily_budget_usd`). `bcrypt` for passwords, `passlib` already in scope. A `slowapi` rate limiter on `/chat` keyed by JWT subject (default 30 req/min). Registration behind an admin-only endpoint; this is not a signup product. Tests cover auth failure modes and rate-limit 429s.
 
----
-
-## Deliberately *not* shipping this week
-
-- **Fine-tuned planner.** The keyword-plus-LLM hybrid is already >90% correct on the eval suite; a fine-tune is months of data collection for single-digit improvement.
-- **Multi-model routing (Claude / GPT / open-weights).** Interesting, but without item #3 (observability) we can't make the routing decision defensibly.
-- **Native mobile client.** The Next.js app is already responsive; a React Native wrapper is scope creep until there is a user asking for it.
