@@ -179,6 +179,7 @@ class AgentRunner:
         self._planner   = Planner(tools=_ALL_TOOLS)
         self._model     = os.environ.get("MODEL_MAIN", "gpt-4o")
         self._max_steps = int(os.environ.get("MAX_STEPS", "6"))
+        self._timeout_s = float(os.environ.get("AGENT_TIMEOUT_S", "30"))
 
     async def _make_plan(self, message: str, history: list[dict]) -> list[PlannedStep]:
         forced = _keyword_plan(message)
@@ -312,13 +313,19 @@ class AgentRunner:
 
         state.plan_summary = " -> ".join(s.tool for s in plan)
 
-        try:
-            await self._execute_plan(plan, state, tracker)
-        except BudgetExceededError as e:
-            return {
-                "reply": str(e), "session_id": session_id,
-                "steps": [], "latency_ms": 0, "cost": tracker.summary(),
-            }
+        # Hard wall-clock cap on tool execution so a stuck tool or slow network
+        # can never hang a request. Budget and timeout are the two hard fails;
+        # both propagate to the API layer, which maps them to HTTP 402 / 504.
+        await asyncio.wait_for(
+            self._execute_plan(plan, state, tracker),
+            timeout=self._timeout_s,
+        )
+
+        if state.budget_exceeded:
+            raise BudgetExceededError(
+                f"Budget cap exceeded during tool execution "
+                f"(used ${tracker.total_cost_usd:.4f})"
+            )
 
         reply = await self._synthesise(message, state, history, tracker)
         await self._memory.add(session_id, message, reply)

@@ -31,7 +31,7 @@ Building this at speed produced a long and honest list of failures — each fixe
 - **Determinism at the boundaries, creativity in the middle.** Letting the LLM write the narrative is fine; letting it write the structure (section headers, breadcrumbs, tool names) is a source of endless regressions. The fix in item #6 — prepending the breadcrumb server-side — collapsed an entire class of flaky tests.
 - **Parallel is a correctness decision, not a performance decision.** My first cut ran every independent step in parallel. That broke compositional arithmetic because `python_repl` fired before `web_search` had returned the numbers. I now detect the dependency in `_execute_plan` and downgrade to sequential; `state.execution_mode` is surfaced in the UI so reviewers can see exactly what happened.
 - **Cost tracking must be enforced at the call site, not logged after the fact.** `cost_tracker.py` checks the cap *before* each LLM/tool call, which is the only way a hard budget actually holds under retries and fallbacks.
-- **Evaluation rigour beats demo polish.** A 10/10 run on a 10-query suite feels great until you realise your ablation prompt swaps only two words — so I now run `eval/ablation.py` with two meaningfully different system prompts and a proper delta.
+- **Evaluation rigour beats demo polish.** A 10/10 run on a 10-query suite feels great until you realise your ablation prompt swaps only two words — so I now run `eval/ablation.py` with two meaningfully different system prompts (minimal vs structured ReAct) and report the delta honestly. On this rubric the pass-rate delta happens to be 0.0 pp, which is itself a finding: the grader is keyword-based, so it cannot distinguish "answer in prose" from "answer in 6 auditable sections". A rubric that scored groundedness would separate them.
 
 ## 4. What didn't work / current limitations
 
@@ -40,6 +40,7 @@ Building this at speed produced a long and honest list of failures — each fixe
 - **`document_qa` uses an in-memory vector store seeded from a small sample corpus.** Good enough for the assignment, not enough for real document ingestion.
 - **No retry backoff on OpenAI 429s yet** — I rely on the error-path fallback to `wikipedia`, which is not a substitute for a proper tenacity policy.
 - **`ablation.py` runs the two prompts sequentially**, which is slow. Not a correctness issue, just a nice-to-have.
+- **Streaming endpoint (`/agent/chat?stream=true`) is a degraded path.** `AgentRunner.stream` runs tools sequentially only, does not reuse `_execute_plan`, and skips `_prepare_python_input` — so compositional queries (search → REPL) will not splice the scraped rate into the calculator when streamed. The non-streaming POST is canonical; the SSE path is a demo affordance for the UI. Fix is to drive the stream events from inside `_execute_plan` via an `asyncio.Queue`, documented in `NEXT.md` scope.
 
 ## 5. Numbers, not vibes
 

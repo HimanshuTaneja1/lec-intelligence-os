@@ -19,11 +19,13 @@ Authentication:
 """
 from __future__ import annotations
 
+import asyncio
 import json
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
+from agent.cost_tracker import BudgetExceededError
 from agent.runner import AgentRunner
 from api.dependencies import get_current_user
 
@@ -80,7 +82,19 @@ async def chat(
             },
         )
 
-    result = await runner.run(req.message, req.session_id)
+    try:
+        result = await runner.run(req.message, req.session_id)
+    except BudgetExceededError as e:
+        raise HTTPException(
+            status_code=status.HTTP_402_PAYMENT_REQUIRED,
+            detail=str(e),
+        )
+    except asyncio.TimeoutError:
+        raise HTTPException(
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+            detail="Agent run exceeded the configured timeout.",
+        )
+
     return {
         "reply":      result["reply"],
         "session_id": result["session_id"],
